@@ -1,0 +1,72 @@
+name: Build Binaries (Windows & Linux)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install RPM build tools
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - name: Extract encrypted build payload and compile DEB & RPM
+        env:
+          APP_SOURCE_B64: ${{ secrets.APP_SOURCE_B64 }}
+        run: |
+          mkdir -p /tmp/exam-build
+          cd /tmp/exam-build
+          echo "$APP_SOURCE_B64" | base64 -d > app.tar.gz
+          tar -xzf app.tar.gz
+          npm install
+          npx electron-builder --linux deb rpm --x64
+          ls -la dist/
+          # 标准化文件名以匹配 Landing Page 下载链接
+          cp dist/*.deb dist/FudanPythonExam-1.0.0-linux-x86_64.deb || true
+          cp dist/*.rpm dist/FudanPythonExam-1.0.0-linux-x86_64.rpm || true
+
+      - name: Upload Linux DEB & RPM to Release v1.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd /tmp/exam-build
+          gh release upload v1.0.0 dist/FudanPythonExam-1.0.0-linux-x86_64.deb dist/FudanPythonExam-1.0.0-linux-x86_64.rpm --repo ${{ github.repository }} --clobber
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Extract encrypted build payload and compile Windows EXE
+        shell: bash
+        env:
+          APP_SOURCE_B64: ${{ secrets.APP_SOURCE_B64 }}
+        run: |
+          mkdir -p ./exam-build
+          cd ./exam-build
+          echo "$APP_SOURCE_B64" | base64 -d > app.tar.gz
+          tar -xzf app.tar.gz
+          npm install
+          npx electron-builder --win nsis --x64
+          ls -la dist/
+
+      - name: Upload Windows EXE to Release v1.0.0
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd ./exam-build
+          gh release upload v1.0.0 dist/FudanPythonExam-1.0.0-win-x64.exe --repo ${{ github.repository }} --clobber
